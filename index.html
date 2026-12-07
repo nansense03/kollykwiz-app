@@ -189,7 +189,7 @@ async function tryUnlock(raw) {
   return true;
 }
 function showGate() {
-  $.innerHTML = `${logo}<h1>Unlock a party</h1>
+  $.innerHTML = `${logo}<h1>Machi, open the bottle!</h1>
     <div class="card c"><h2>1. Get your party code</h2><p>Buy a party pass. Once you've paid, your code appears on screen.</p><div id="pay"></div></div>
     <div class="card c"><h2>2. Enter it here</h2><div class="row"><input id="code" placeholder="Party code" autocomplete="off" autocapitalize="characters"><button id="unlock">Unlock</button></div><p id="msg" class="err"></p>
     <p class="tag">A pass lasts ${PASS_HOURS} hours on this device. Your guests join free from their phones.</p></div>${howto(false)}`;
