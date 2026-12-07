@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Kollywood Quiz Night</title>
+<link rel="icon" href="media/KKwiz%20New.png">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Bungee&family=DM+Sans:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -37,6 +38,8 @@ iframe.media{width:100%;aspect-ratio:16/9;height:auto;max-height:50vh}
 .lb div:first-child{background:var(--gold);color:var(--night)}
 #qr{background:#fff;padding:10px;border-radius:10px;display:inline-block}
 .err{color:#ffb3c6}
+.logo{display:block;max-height:130px;max-width:70%;margin:0 auto 10px}
+.big{font-family:Bungee,sans-serif;font-size:26px;padding:20px 32px;display:block;margin:0 auto 12px}
 @media(max-width:600px){.opts{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:no-preference){.pop{animation:pop .35s}@keyframes pop{from{transform:scale(.9);opacity:0}}}
 </style>
@@ -48,16 +51,14 @@ iframe.media{width:100%;aspect-ratio:16/9;height:auto;max-height:50vh}
 <script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
 <script>
 /* ============ 1. SETTINGS: fill these in ============ */
-const FIREBASE_CONFIG = {
-  apiKey: "AIzaSyB4Tiv_8cWz5XTj12Wthp3z2vjBempN0bA",
-  authDomain: "kollykwiz-v1.firebaseapp.com",
-  databaseURL: "https://kollykwiz-v1-default-rtdb.firebaseio.com",
-  projectId: "kollykwiz-v1",
-  appId: "1:595089052791:web:0e4b884f599501046fe272"
-};
+const FIREBASE_CONFIG = { apiKey:"", authDomain:"", databaseURL:"", projectId:"", appId:"" };
 // Publish your Google Sheet as CSV (File > Share > Publish to web > CSV) and paste the link. Empty = use samples below.
 const SHEET_CSV = "";
-const POINTS = { easy: 1000, hard: 2000 };
+// Points per question, by category name (exactly as in your Sheet). Anything not listed gets 'default'.
+const POINTS = { default: 100, 'T/F': 50, 'Guess the song': 150, 'PICTIONARY': 250 };
+const pts = q => POINTS[q.cat] ?? POINTS.default;
+const LOGO = 'media/KKwiz%20New.png';
+const logo = `<img class="logo" src="${LOGO}" alt="Kolly Kwiz" onerror="this.remove()">`;
 /* Sheet columns: category,difficulty,question,a,b,c,d,answer(A-D),image,youtube,start,end */
 const SAMPLE = [
  {cat:"Heroes",diff:"easy",q:"Who played the lead role in Vikram (2022)?",o:["Kamal Haasan","Rajinikanth","Vijay","Suriya"],ans:0,img:"",yt:"",s:0,e:0},
@@ -68,9 +69,11 @@ const SAMPLE = [
 
 const $ = document.getElementById('app');
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const norm = s => String(s ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const isRight = (q, a) => a !== undefined && (q.text ? norm(a) === q.key : a === q.ans);
 const shuffle = a => { a = [...a]; for (let i = a.length - 1; i > 0; i--) { const j = Math.random() * (i + 1) | 0; [a[i], a[j]] = [a[j], a[i]]; } return a; };
 const params = new URLSearchParams(location.search);
-let db, ref, R = null, me = null;
+let db, ref, R = null, me = null, hostKey = '', pKey = '';
 
 function parseCSV(t) {
   const rows = []; let r = [], f = '', q = false;
@@ -88,20 +91,28 @@ function parseCSV(t) {
 async function loadQs() {
   if (!SHEET_CSV) return SAMPLE;
   const rows = parseCSV(await (await fetch(SHEET_CSV)).text()).slice(1);
-  return rows.filter(r => r[2] && r[3]).map(r => ({
-    cat: (r[0] || '').trim(), diff: /hard/i.test(r[1]) ? 'hard' : 'easy', q: r[2].trim(),
-    o: [r[3], r[4], r[5], r[6]].map(x => (x || '').trim()), ans: Math.max(0, 'ABCD'.indexOf((r[7] || 'A').trim().toUpperCase())),
-    img: (r[8] || '').trim(), yt: (r[9] || '').trim(), s: +r[10] || 0, e: +r[11] || 0
-  }));
+  return rows.filter(r => r[2] && r[2].trim()).map(r => {
+    const o = [r[3], r[4], r[5], r[6]].map(x => (x || '').trim()), raw = (r[7] || '').trim(), mf = (r[8] || '').trim();
+    const text = !o.some(Boolean), isAud = /\.(mp3|m4a|wav|ogg)$/i.test(mf), t = raw.replace(/^text field[^:]*:/i, '').trim();
+    return { cat: (r[0] || '').trim(), diff: /hard|not/i.test(r[1] || '') ? 'hard' : 'easy', q: r[2].trim(), o, text,
+      key: text ? norm(t) : '', disp: text ? t : '', ans: Math.max(0, 'ABCD'.indexOf(raw.toUpperCase())),
+      img: isAud ? '' : mf, aud: isAud ? mf : '', yt: (r[9] || '').trim(), s: +r[10] || 0, e: +r[11] || 0 };
+  });
 }
 const ytId = u => (u.match(/(?:v=|youtu\.be\/|embed\/)([\w-]{11})/) || [, /^[\w-]{11}$/.test(u) ? u : ''])[1];
 const media = q => {
   let h = '';
+  if (q.aud) h += `<button class="big" id="play" data-src="${esc(q.aud)}">▶ Play the clip</button>`;
   if (q.img) h += `<img class="media" src="${esc(q.img)}" alt="" onerror="this.remove()">`;
   const id = q.yt && ytId(q.yt);
   if (id) h += `<iframe class="media" src="https://www.youtube.com/embed/${id}?autoplay=1&rel=0&start=${q.s}${q.e ? '&end=' + q.e : ''}" allow="autoplay; encrypted-media" allowfullscreen></iframe>`;
   return h;
 };
+function hookAudio() {
+  const b = document.getElementById('play'); if (!b) return;
+  const a = new Audio(b.dataset.src);
+  b.onclick = () => { a.currentTime = 0; a.play().catch(() => {}); };
+}
 const board = (players, n) => Object.entries(players || {}).map(([id, p]) => ({ id, ...p })).sort((a, b) => b.score - a.score).slice(0, n || 99);
 const lb = (players, n) => `<div class="lb">${board(players, n).map((p, i) => `<div><span>${i + 1}. ${esc(p.name)}</span><span>${p.score}</span></div>`).join('') || '<div>No players yet</div>'}</div>`;
 
@@ -119,13 +130,12 @@ async function hostSetup() {
   $.innerHTML = `<h1>Kollywood Quiz Night</h1><p>Loading questions…</p>`;
   let QS; try { QS = await loadQs(); } catch (e) { $.innerHTML = `<h1>Kollywood Quiz Night</h1><p class="err">Couldn't load the Google Sheet. Check that it is published as CSV and the link in SHEET_CSV is right.</p>`; return; }
   const cats = [...new Set(QS.map(q => q.cat))];
-  $.innerHTML = `<h1>Kollywood Quiz Night</h1><div class="card"><h2>Set up the game</h2><div class="row">
+  $.innerHTML = `${logo}<h1>Kollywood Quiz Night</h1><div class="card"><h2>Set up the game</h2><div class="row">
     <label>Category <select id="cat"><option value="">All categories</option>${cats.map(c => `<option>${esc(c)}</option>`).join('')}</select></label>
-    <label>Level <select id="diff"><option value="mix">Mix</option><option value="easy">Easy</option><option value="hard">Hard</option></select></label>
     <button id="go">Open the room</button></div></div>`;
   document.getElementById('go').onclick = () => {
-    const c = document.getElementById('cat').value, d = document.getElementById('diff').value;
-    const qs = shuffle(QS.filter(q => (!c || q.cat === c) && (d === 'mix' || q.diff === d)));
+    const c = document.getElementById('cat').value;
+    const qs = shuffle(QS.filter(q => !c || q.cat === c));
     if (!qs.length) return alert('No questions match that choice.');
     const code = Array.from({ length: 4 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ'[Math.random() * 24 | 0]).join('');
     ref = db.ref('rooms/' + code);
@@ -139,24 +149,29 @@ function hostRender(code) {
   const answers = (R.ans && R.ans[R.i]) || {};
   if (ph === 'lobby') {
     const url = location.href.split('?')[0] + '?room=' + code;
-    $.innerHTML = `<h1>Join on your phone</h1><div class="card row"><div><div class="tag">Room code</div><div class="code">${code}</div></div><div id="qr"></div></div>
+    $.innerHTML = `${logo}<h1>Join on your phone</h1><div class="card row"><div><div class="tag">Room code</div><div class="code">${code}</div></div><div id="qr"></div></div>
       <div class="card"><h2>${n} in the room</h2><div class="chips">${Object.values(P).map(p => `<span class="chip pop">${esc(p.name)}</span>`).join('')}</div></div>
       <button id="start" ${n ? '' : 'disabled'}>Start quiz (${qs.length} questions)</button>`;
     new QRCode(document.getElementById('qr'), { text: url, width: 180, height: 180 });
     document.getElementById('start').onclick = () => ref.update({ phase: 'question', i: 0 });
   } else if (ph === 'question' || ph === 'reveal') {
+    const key = ph + R.i;
+    if (key === hostKey) { const c = document.getElementById('cnt'); if (c) c.textContent = `${Object.keys(answers).length} of ${n} answered`; return; }
+    hostKey = key;
     const rev = ph === 'reveal', counts = [0, 0, 0, 0];
-    Object.values(answers).forEach(a => counts[a]++);
-    $.innerHTML = `<div class="tag">Question ${R.i + 1} of ${qs.length} · ${esc(q.cat)} · ${q.diff}</div>
+    if (!q.text) Object.values(answers).forEach(a => counts[a]++);
+    $.innerHTML = `<div class="tag">Question ${R.i + 1} of ${qs.length} · ${esc(q.cat)} · ${pts(q)} pts</div>
       <div class="q">${esc(q.q)}</div>${media(q)}
-      <div class="opts">${q.o.map((o, k) => `<div class="opt o${k} ${rev && k !== q.ans ? 'dim' : ''} ${rev && k === q.ans ? 'right' : ''}"><b>${'ABCD'[k]}</b>${esc(o)}${rev ? `<span class="n">${counts[k]}</span>` : ''}</div>`).join('')}</div>
+      ${q.text ? (rev ? `<div class="card pop"><h2>Answer: ${esc(q.disp)}</h2></div>` : '<p class="tag">Players are typing their answer on their phones…</p>') : ''}
+      <div class="opts">${q.text ? '' : q.o.map((o, k) => !o ? '' : `<div class="opt o${k} ${rev && k !== q.ans ? 'dim' : ''} ${rev && k === q.ans ? 'right' : ''}"><b>${'ABCD'[k]}</b>${esc(o)}${rev ? `<span class="n">${counts[k]}</span>` : ''}</div>`).join('')}</div>
       ${rev ? `<div class="card"><h2>Leaderboard</h2>${lb(P, 5)}</div>` : ''}
       <div class="row" style="margin-top:14px">
-        ${rev ? `<button id="next">${R.i + 1 < qs.length ? 'Next question' : 'See final results'}</button>` : `<button id="rev">Reveal answer</button><span>${Object.keys(answers).length} of ${n} answered</span>`}</div>`;
+        ${rev ? `<button id="next">${R.i + 1 < qs.length ? 'Next question' : 'See final results'}</button>` : `<button id="rev">Reveal answer</button><span id="cnt">${Object.keys(answers).length} of ${n} answered</span>`}</div>`;
+    hookAudio();
     if (rev) document.getElementById('next').onclick = () => R.i + 1 < qs.length ? ref.update({ phase: 'question', i: R.i + 1 }) : ref.update({ phase: 'end' });
     else document.getElementById('rev').onclick = () => {
       const up = { phase: 'reveal' };
-      for (const [id, a] of Object.entries(answers)) if (a === q.ans && P[id]) up[`players/${id}/score`] = (P[id].score || 0) + POINTS[q.diff];
+      for (const [id, a] of Object.entries(answers)) if (isRight(q, a) && P[id]) up[`players/${id}/score`] = (P[id].score || 0) + pts(q);
       ref.update(up);
     };
   } else {
@@ -170,7 +185,7 @@ function playerJoin(code) {
   ref = db.ref('rooms/' + code);
   me = localStorage.getItem('kq-pid') || Math.random().toString(36).slice(2, 10);
   localStorage.setItem('kq-pid', me);
-  $.innerHTML = `<h1>Room ${esc(code)}</h1><div class="card"><p>What should we call you?</p><div class="row"><input id="nm" maxlength="14" placeholder="Your name" autocomplete="off"><button id="join">Join</button></div></div>`;
+  $.innerHTML = `${logo}<h1>Room ${esc(code)}</h1><div class="card"><p>What should we call you?</p><div class="row"><input id="nm" maxlength="14" placeholder="Your name" autocomplete="off"><button id="join">Join</button></div></div>`;
   document.getElementById('join').onclick = async () => {
     const name = document.getElementById('nm').value.trim(); if (!name) return;
     const snap = await ref.child('phase').get();
@@ -185,15 +200,21 @@ function playerRender() {
   const q = R.qs[R.i], P = R.players || {}, mine = P[me] || { name: '?', score: 0 }, ph = R.phase;
   const picked = R.ans && R.ans[R.i] ? R.ans[R.i][me] : undefined;
   const rank = board(P).findIndex(p => p.id === me) + 1;
+  const key = ph + R.i + (picked === undefined);
+  if (key === pKey) return; pKey = key;
   if (ph === 'lobby') $.innerHTML = `<h1>You're in, ${esc(mine.name)}</h1><div class="card pop"><p>Waiting for the host to start. Eyes on the big screen.</p></div>`;
   else if (ph === 'question') {
     $.innerHTML = picked === undefined
-      ? `<div class="tag">Question ${R.i + 1} of ${R.qs.length}</div><div class="q" style="font-size:22px">${esc(q.q)}</div><div class="opts">${q.o.map((o, k) => `<button class="opt o${k}" data-k="${k}"><b>${'ABCD'[k]}</b>${esc(o)}</button>`).join('')}</div>`
-      : `<h1>Locked in</h1><div class="card pop"><p>You picked <b>${'ABCD'[picked]}</b>. Wait for the reveal.</p></div>`;
+      ? `<div class="tag">Question ${R.i + 1} of ${R.qs.length}</div><div class="q" style="font-size:22px">${esc(q.q)}</div>` + (q.text
+        ? `<div class="row"><input id="ans" placeholder="Type your answer" autocomplete="off"><button id="send">Send</button></div>`
+        : `<div class="opts">${q.o.map((o, k) => !o ? '' : `<button class="opt o${k}" data-k="${k}"><b>${'ABCD'[k]}</b>${esc(o)}</button>`).join('')}</div>`)
+      : `<h1>Locked in</h1><div class="card pop"><p>You picked <b>${q.text ? esc(picked) : 'ABCD'[picked]}</b>. Wait for the reveal.</p></div>`;
+    const sb = document.getElementById('send');
+    if (sb) sb.onclick = () => { const v = document.getElementById('ans').value.trim(); if (v) ref.child(`ans/${R.i}/${me}`).set(v); };
     $.querySelectorAll('button[data-k]').forEach(b => b.onclick = () => ref.child(`ans/${R.i}/${me}`).set(+b.dataset.k));
   } else if (ph === 'reveal') {
-    const ok = picked === q.ans;
-    $.innerHTML = `<h1>${picked === undefined ? 'Too slow' : ok ? 'Correct!' : 'Not this time'}</h1><div class="card pop"><p>Answer: <b>${'ABCD'[q.ans]}. ${esc(q.o[q.ans])}</b></p><p>Your score: <b>${mine.score}</b> · Rank ${rank} of ${Object.keys(P).length}</p></div>`;
+    const ok = isRight(q, picked);
+    $.innerHTML = `<h1>${picked === undefined ? 'Too slow' : ok ? 'Correct!' : 'Not this time'}</h1><div class="card pop"><p>Answer: <b>${q.text ? esc(q.disp) : 'ABCD'[q.ans] + '. ' + esc(q.o[q.ans])}</b></p><p>Your score: <b>${mine.score}</b> · Rank ${rank} of ${Object.keys(P).length}</p></div>`;
   } else $.innerHTML = `<h1>Final: #${rank}</h1><div class="card pop"><p>${esc(mine.name)}, you finished with <b>${mine.score}</b> points.</p></div>${lb(P, 5)}`;
 }
 init();
