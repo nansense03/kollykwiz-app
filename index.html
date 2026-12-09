@@ -55,6 +55,8 @@ h1{text-align:center}
 button.ghost{background:#fff;color:var(--ink);box-shadow:none;border-width:2px;padding:8px 16px;font-size:16px}
 details.how summary{cursor:pointer;font-family:'Josefin Sans',sans-serif;font-weight:700;text-transform:uppercase;letter-spacing:.04em;font-size:clamp(20px,3vw,28px)}
 .how ol{margin:12px 0 0;padding-left:1.4em;text-align:left}.how li{margin:8px 0}
+.catrow{text-align:center;margin-bottom:14px}
+.meta{text-align:center;color:#3a4ab0;font-size:16px;margin:18px 0 0}
 @media(max-width:600px){.opts{grid-template-columns:1fr}}
 @media(prefers-reduced-motion:no-preference){.pop{animation:pop .35s}@keyframes pop{from{transform:scale(.9);opacity:0}}}
 </style>
@@ -85,7 +87,7 @@ const LOGO = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAA+gAAAEnCAYAAAA6gmms
 const logo = `<img class="logo" src="${LOGO}" alt="Kolly Kwiz" onerror="this.remove()"><div class="rule"></div>`;
 const logoSm = `<img class="logo sm" src="${LOGO}" alt="Kolly Kwiz" onerror="this.remove()">`;
 const howto = open => `<details class="card how"${open ? ' open' : ''}><summary>How to play</summary><ol>
-  <li><b>Host:</b> pick how many questions you want to play and open the room. Keep this tab open all game.</li>
+  <li><b>Host:</b> pick how many questions (18, 28 or 40) and open the room. Keep this tab open all game.</li>
   <li><b>Guests:</b> scan the QR code with a phone camera, or open this site and enter the room code, then type a name.</li>
   <li><b>Host:</b> tap Start once everyone has joined. Each question shows on the big screen. Everyone answers on their own phone.</li>
   <li><b>Pick an option</b> (A to D) on your phone. For typed rounds, like Pictionary, type your answer and tap Send.</li>
@@ -189,7 +191,7 @@ async function tryUnlock(raw) {
   return true;
 }
 function showGate() {
-  $.innerHTML = `${logo}<h1>Machi, open the bottle!</h1>
+  $.innerHTML = `${logo}<h1>Unlock a party</h1>
     <div class="card c"><h2>1. Get your party code</h2><p>Buy a party pass. Once you've paid, your code appears on screen.</p><div id="pay"></div></div>
     <div class="card c"><h2>2. Enter it here</h2><div class="row"><input id="code" placeholder="Party code" autocomplete="off" autocapitalize="characters"><button id="unlock">Unlock</button></div><p id="msg" class="err"></p>
     <p class="tag">A pass lasts ${PASS_HOURS} hours on this device. Your guests join free from their phones.</p></div>${howto(false)}`;
@@ -309,9 +311,9 @@ function playerRender() {
   if (ph === 'lobby') $.innerHTML = `<h1>You're in, ${esc(mine.name)}</h1><div class="card pop"><p>Waiting for the host to start. Eyes on the big screen.</p></div>`;
   else if (ph === 'question') {
     $.innerHTML = picked === undefined
-      ? `${qhead(q, R.i, R.qs.length)}<div class="q" style="font-size:clamp(22px,6vw,30px)">${esc(q.q)}</div>` + (q.text
+      ? `<div class="catrow"><span class="cat">${esc(q.cat)}</span></div><div class="q" style="font-size:clamp(22px,6vw,30px)">${esc(q.q)}</div>` + (q.text
         ? `<div class="row"><input id="ans" placeholder="Type your answer" autocomplete="off"><button id="send">Send</button></div>`
-        : `<div class="opts">${q.o.map((o, k) => !o ? '' : `<button class="opt o${k}" data-k="${k}"><b>${'ABCD'[k]}</b>${esc(o)}</button>`).join('')}</div>`)
+        : `<div class="opts">${q.o.map((o, k) => !o ? '' : `<button class="opt o${k}" data-k="${k}"><b>${'ABCD'[k]}</b>${esc(o)}</button>`).join('')}</div>`) + `<p class="meta">Question ${R.i + 1} of ${R.qs.length} · ${pts(q)} pts</p>`
       : `<h1>Locked in</h1><div class="card pop"><p>You picked <b>${q.text ? esc(picked) : 'ABCD'[picked]}</b>. Wait for the reveal.</p></div>`;
     const sb = document.getElementById('send');
     if (sb) sb.onclick = () => { const v = document.getElementById('ans').value.trim(); if (v) ref.child(`ans/${R.i}/${me}`).set(v); };
