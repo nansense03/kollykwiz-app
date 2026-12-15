@@ -213,7 +213,8 @@ async function hostSetup() {
   $.innerHTML = `<h1>Arambikalama?</h1><p>Loading questions…</p>`;
   let QS; try { QS = await loadQs(); } catch (e) { $.innerHTML = `<h1>Arambikalama?</h1><p class="err">Couldn't load the Google Sheet. Check that it is published as CSV and the link in SHEET_CSV is right.</p>`; return; }
   const total = QS.length, sizes = [...new Set([18, 28, 40].map(x => Math.min(x, total)))];
-  $.innerHTML = `${logo}<h1>Arambikalama?</h1><div class="card c"><h2>How many questions?</h2><p class="tag">Party pass active until ${new Date(passUntil()).toLocaleString()}</p><div class="row sizes">${sizes.map(x => `<button data-n="${x}">${x} questions</button>`).join('')}</div><p>Every game is a fair mix from all categories, with easy and hard in equal measure.</p></div>${howto(true)}`;
+  if (total > 40) sizes.push(total); // when the Sheet has more than 40, add an 'All' option
+  $.innerHTML = `${logo}<h1>Arambikalama?</h1><div class="card c"><h2>How many questions?</h2><p class="tag">Party pass active until ${new Date(passUntil()).toLocaleString()}</p><div class="row sizes">${sizes.map(x => `<button data-n="${x}">${x === total && total > 40 ? 'All ' : ''}${x} questions</button>`).join('')}</div><p>Every game is a fair mix from all categories, with easy and hard in equal measure.</p></div>${howto(true)}`;
   $.querySelectorAll('button[data-n]').forEach(b => b.onclick = () => startRoom(pickQuestions(QS, +b.dataset.n)));
 }
 // Picks n questions: round-robin across categories (so big categories don't dominate) and balancing easy/hard overall.
